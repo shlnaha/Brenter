@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>أدوات إنجاز للطباعة والنشر</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Noto Naskh Arabic -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+   
+    <!-- Libraries for PDF and Image Manipulation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+    <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';</script>
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { arabic: ['Noto Naskh Arabic', 'serif'] },
+                    colors: { primary: '#10b981', secondary: '#3b82f6' }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Noto Naskh Arabic', serif !important;
+            background: #0f172a;
+            color: white;
+            cursor: default;
+            overflow: hidden;
+        }
+
+
+        /* Glassmorphism Styles */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+        }
+
+
+        .glass-input {
+            background: rgba(0, 0, 0, 0.3);
+            border: 2px dashed rgba(255, 255, 255, 0.3);
+            transition: all 0.3s ease;
+        }
+        .glass-input:hover {
+            background: rgba(0, 0, 0, 0.4);
+            border-color: #34d399;
+        }
+
+
+        .input-dark {
+            background: rgba(0, 0, 0, 0.3);
+            border-bottom: 4px solid #facc15;
+            color: #fef08a;
+            outline: none;
+            transition: all 0.3s ease;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.3);
+            text-align: center;
+            text-align-last: center;
+        }
+        .input-dark:focus {
+            background: rgba(0, 0, 0, 0.5);
+            border-color: #34d399;
+            color: #a7f3d0;
+        }
+        .input-dark option {
+            background: #1e293b;
+            color: white;
+        }
+
+
+        /* Animations */
+        @keyframes scaleIn {
+            0% { transform: scale(0.9); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-scale-in {
+            animation: scaleIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+
+        @keyframes float-icon {
+            0% { transform: translateY(-10vh) rotate(0deg); opacity: 0; }
+            10% { opacity: 0.3; }
+            90% { opacity: 0.3; }
+            100% { transform: translateY(110vh) rotate(360deg); opacity: 0; }
+        }
+        .floating-icon {
+            position: absolute;
+            animation: float-icon 15s linear infinite;
+            color: rgba(110, 231, 183, 0.15);
+            z-index: 0;
+            pointer-events: none;
+        }
+
+
+        /* Custom Scrollbar */
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.05); border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.3); }
+
+
+        /* Loader Overlay */
+        #loader-overlay {
+            backdrop-filter: blur(10px);
+            transition: opacity 0.3s ease;
+        }
+
+
+        /* Book Preview Styles */
+        .book-spine {
+            box-shadow: inset 10px 0 20px rgba(0,0,0,0.1), inset -10px 0 20px rgba(0,0,0,0.1);
+            position: relative;
+        }
+        .book-spine::after {
+            content: '';
+            position: absolute;
+            left: 50%;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: rgba(0,0,0,0.2);
+            transform: translateX(-50%);
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+            z-index: 10;
+        }
+        .book-page-right { border-radius: 0 8px 8px 0; }
+        .book-page-left { border-radius: 8px 0 0 8px; }
+    </style>
+</head>
+<body class="font-arabic relative w-full h-screen min-h-screen selection:bg-emerald-300">
+
+
+    <!-- شاشة التحميل الآمنة تمنع التفاعلات الإضافية -->
+    <div id="loader-overlay" class="fixed inset-0 bg-slate-900/80 z-[100] hidden flex-col items-center justify-center">
+        <div class="w-20 h-20 border-8 border-emerald-500/30 border-t-emerald-400 rounded-full animate-spin mb-4"></div>
+        <h2 id="loader-text" class="text-2xl font-black text-white drop-shadow-lg">جاري المعالجة...</h2>
+        <p class="text-emerald-200 mt-1 font-bold text-sm">يرجى الانتظار ولا تقم بإغلاق الصفحة.</p>
+    </div>
+
+
+    <!-- نافذة الإشعارات الديناميكية -->
+    <div id="toast-notification" class="fixed top-6 left-1/2 -translate-x-1/2 z-[200] transform -translate-y-24 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="glass-panel bg-emerald-600/90 border-emerald-400 px-6 py-3 rounded-full flex items-center gap-3 shadow-2xl">
+            <i class="fa-solid fa-check-circle text-xl text-white" id="toast-icon"></i>
+            <span id="toast-msg" class="text-lg font-bold text-white">تمت العملية بنجاح!</span>
+        </div>
+    </div>
+
+
+    <!-- الخلفية والأشكال العائمة -->
+    <div class="fixed inset-0 bg-gradient-to-br from-indigo-900 via-slate-900 to-teal-900 z-[-2]"></div>
+    <div id="particles-container" class="fixed inset-0 z-[-1] overflow-hidden pointer-events-none"></div>
+
+
+    <div class="flex h-screen p-3 md:p-6 relative z-10 justify-center">
+        <main class="w-full max-w-6xl flex flex-col h-full overflow-hidden relative">
+           
+            <!-- رأس الصفحة للجوال -->
+            <header class="glass-panel rounded-2xl p-3 flex items-center justify-between md:hidden mb-3 shadow-lg shrink-0">
+                <div class="flex items-center gap-3">
+                    <img src="شعار إنجاز الجديد مفرغ.jpg" alt="إنجاز" class="h-8 w-auto object-contain drop-shadow-md" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'32\' height=\'32\' fill=\'white\'><circle cx=\'16\' cy=\'16\' r=\'16\'/></svg>'">
+                    <h1 class="font-black text-lg text-white drop-shadow-md">أدوات إنجاز</h1>
+                </div>
+                <button id="mobile-menu-btn" class="text-white hover:text-emerald-300 focus:outline-none transition-colors">
+                    <i class="fa-solid fa-bars text-2xl"></i>
+                </button>
+            </header>
+
+
+            <div class="glass-panel rounded-[2rem] flex-1 overflow-y-auto lg:overflow-hidden custom-scrollbar p-5 md:p-8 relative flex flex-col">
+               
+                <!-- لوحة التحكم الرئيسية -->
+                <section id="dashboard" class="animate-scale-in tab-content flex flex-col h-full justify-center">
+                    <div class="text-center mb-8 md:mb-12 mt-4">
+                        <div class="flex flex-row items-center justify-center gap-4 mb-4">
+                            <div class="w-14 h-14 md:w-16 md:h-16 bg-gradient-to-br from-emerald-400 to-cyan-500 rounded-full flex items-center justify-center shadow-[0_0_20px_rgba(52,211,153,0.5)] animate-pulse shrink-0">
+                                <i class="fa-solid fa-layer-group text-2xl md:text-3xl text-white"></i>
+                            </div>
+                            <h2 class="text-3xl md:text-5xl font-black text-white drop-shadow-lg tracking-wide">أدوات إنجاز المتطورة 🚀</h2>
+                        </div>
+                        <p class="text-lg md:text-xl text-emerald-200 font-bold drop-shadow-md">مجموعة أدوات احترافية للتعامل مع ملفات PDF وتجهيز الأغلفة للطباعة.</p>
+                    </div>
+
+
+                    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 w-full">
+                        <button onclick="switchTab('pdf-to-img')" class="group relative h-56 bg-white/5 backdrop-blur-xl rounded-[2rem] p-1 border-2 border-white/20 shadow-xl hover:scale-105 transition-all duration-300 overflow-hidden text-center">
+                            <div class="absolute inset-0 bg-gradient-to-br from-rose-500 to-pink-600 opacity-0 group-hover:opacity-30 transition-opacity duration-300"></div>
+                            <div class="h-full w-full rounded-[1.8rem] flex flex-col items-center justify-center p-4 text-white relative z-10">
+                                <div class="p-3 w-14 h-14 rounded-full bg-gradient-to-br from-rose-400 to-pink-500 shadow-lg mb-3 flex items-center justify-center group-hover:rotate-12 transition-transform duration-500 mx-auto">
+                                    <i class="fa-solid fa-file-image text-2xl text-white"></i>
+                                </div>
+                                <h4 class="font-black text-lg md:text-xl mb-2 drop-shadow-md">استخراج الصور</h4>
+                                <p class="text-white/70 font-bold text-xs md:text-sm leading-relaxed">تحويل صفحات أي ملف PDF إلى صور (JPG/PNG).</p>
+                            </div>
+                        </button>
+                       
+                        <button onclick="switchTab('img-to-pdf')" class="group relative h-56 bg-white/5 backdrop-blur-xl rounded-[2rem] p-1 border-2 border-white/20 shadow-xl hover:scale-105 transition-all duration-300 overflow-hidden text-center">
+                            <div class="absolute inset-0 bg-gradient-to-br from-cyan-400 to-blue-600 opacity-0 group-hover:opacity-30 transition-opacity duration-300"></div>
+                            <div class="h-full w-full rounded-[1.8rem] flex flex-col items-center justify-center p-4 text-white relative z-10">
+                                <div class="p-3 w-14 h-14 rounded-full bg-gradient-to-br from-cyan-400 to-blue-500 shadow-lg mb-3 flex items-center justify-center group-hover:rotate-12 transition-transform duration-500 mx-auto">
+                                    <i class="fa-solid fa-file-pdf text-2xl text-white"></i>
+                                </div>
+                                <h4 class="font-black text-lg md:text-xl mb-2 drop-shadow-md">دمج في PDF</h4>
+                                <p class="text-white/70 font-bold text-xs md:text-sm leading-relaxed">ارفع مجموعة صور لدمجها بملف PDF واحد للطباعة.</p>
+                            </div>
+                        </button>
+
+
+                        <button onclick="switchTab('variable-covers')" class="group relative h-56 bg-white/5 backdrop-blur-xl rounded-[2rem] p-1 border-2 border-white/20 shadow-xl hover:scale-105 transition-all duration-300 overflow-hidden text-center border-yellow-400/50">
+                            <div class="absolute inset-0 bg-gradient-to-br from-yellow-500 to-orange-600 opacity-0 group-hover:opacity-30 transition-opacity duration-300"></div>
+                            <div class="h-full w-full rounded-[1.8rem] flex flex-col items-center justify-center p-4 text-white relative z-10">
+                                <div class="p-3 w-14 h-14 rounded-full bg-gradient-to-br from-yellow-400 to-orange-500 shadow-lg mb-3 flex items-center justify-center group-hover:rotate-12 transition-transform duration-500 mx-auto">
+                                    <i class="fa-solid fa-book text-2xl text-white"></i>
+                                </div>
+                                <h4 class="font-black text-lg md:text-xl mb-2 drop-shadow-md">أغلفة متغيرة</h4>
+                                <p class="text-white/70 font-bold text-xs md:text-sm leading-relaxed">دمج غلاف ثابت مع أغلفة متغيرة لتكوين غلاف مفتوح.</p>
+                            </div>
+                        </button>
+                    </div>
+                </section>
+
+
+                <!-- أداة استخراج الصور من PDF -->
+                <section id="pdf-to-img" class="animate-scale-in tab-content hidden flex-col h-full">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4 shrink-0">
+                        <div class="flex items-center gap-3">
+                            <div class="w-12 h-12 bg-rose-500/20 border-2 border-rose-400 rounded-full flex items-center justify-center shadow-[0_0_15px_rgba(244,63,94,0.4)]">
+                                <i class="fa-solid fa-file-image text-xl text-rose-300"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-2xl md:text-3xl font-black text-white drop-shadow-md">استخراج الصور من PDF</h2>
+                                <p class="text-rose-200 font-bold text-sm mt-1">ارفع ملف PDF وسيتم تحويل صفحاته إلى صور.</p>
+                            </div>
+                        </div>
+                        <button onclick="switchTab('dashboard')" class="bg-white/10 hover:bg-white/20 border border-white/20 text-white px-5 py-2.5 rounded-xl font-bold shadow-md transition-all flex items-center justify-center gap-2 shrink-0">
+                            <i class="fa-solid fa-arrow-right"></i> العودة للرئيسية
+                        </button>
+                    </div>
+
+
+                    <div class="bg-white/5 backdrop-blur-md rounded-[2rem] border border-white/20 p-6 shadow-xl max-w-3xl mx-auto w-full flex-1 flex flex-col justify-center items-center">
+                        <div class="relative glass-input w-full rounded-[1.5rem] p-8 flex flex-col items-center justify-center text-center cursor-pointer mb-6 group flex-1">
+                            <input type="file" id="pdf-upload" accept=".pdf" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
+                            <i class="fa-solid fa-cloud-arrow-up text-5xl text-white/50 group-hover:text-rose-300 transition-colors mb-3"></i>
+                            <h3 class="text-xl font-black text-white mb-1" id="pdf-upload-text">اضغط هنا أو اسحب ملف PDF</h3>
+                            <p class="text-white/50 font-bold text-sm">الحد الأقصى يعتمد على متصفحك</p>
+                        </div>
+
+
+                        <button onclick="convertPdfToImages()" class="w-full py-3 bg-gradient-to-r from-rose-500 to-pink-600 text-white rounded-xl font-black text-xl shadow-[0_10px_30px_rgba(244,63,94,0.4)] hover:scale-105 transition-all border-b-4 border-rose-800 active:border-b-0 active:translate-y-1 flex items-center justify-center gap-2 shrink-0">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i> بدء التحويل لصور
+                        </button>
+                    </div>
+                </section>
+
+
+                <!-- أداة دمج الصور إلى PDF -->
+                <section id="img-to-pdf" class="animate-scale-in tab-content hidden flex-col h-full">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4 shrink-0">
+                        <div class="flex items-center gap-3">
+                            <div class="w-12 h-12 bg-cyan-500/20 border-2 border-cyan-400 rounded-full flex items-center justify-center shadow-[0_0_15px_rgba(34,211,238,0.4)]">
+                                <i class="fa-solid fa-file-pdf text-xl text-cyan-300"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-2xl md:text-3xl font-black text-white drop-shadow-md">دمج الصور في PDF</h2>
+                                <p class="text-cyan-200 font-bold text-sm mt-1">حدد مجموعة صور وسيتم تحويلها لملف PDF.</p>
+                            </div>
+                        </div>
+                        <button onclick="switchTab('dashboard')" class="bg-white/10 hover:bg-white/20 border border-white/20 text-white px-5 py-2.5 rounded-xl font-bold shadow-md transition-all flex items-center justify-center gap-2 shrink-0">
+                            <i class="fa-solid fa-arrow-right"></i> العودة للرئيسية
+                        </button>
+                    </div>
+
+
+                    <div class="bg-white/5 backdrop-blur-md rounded-[2rem] border border-white/20 p-6 shadow-xl max-w-3xl mx-auto w-full flex-1 flex flex-col justify-center items-center">
+                        <div class="relative glass-input w-full rounded-[1.5rem] p-8 flex flex-col items-center justify-center text-center cursor-pointer mb-6 group flex-1">
+                            <input type="file" id="imgs-upload" accept="image/png, image/jpeg, image/jpg" multiple class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
+                            <i class="fa-solid fa-images text-5xl text-white/50 group-hover:text-cyan-300 transition-colors mb-3"></i>
+                            <h3 class="text-xl font-black text-white mb-1" id="imgs-upload-text">اضغط لتحديد الصور المُراد دمجها</h3>
+                            <p class="text-white/50 font-bold text-sm">يدعم JPG, PNG (يمكنك تحديد عدة صور معاً)</p>
+                        </div>
+
+
+                        <button onclick="convertImagesToPdf()" class="w-full py-3 bg-gradient-to-r from-cyan-500 to-blue-600 text-white rounded-xl font-black text-xl shadow-[0_10px_30px_rgba(6,182,212,0.4)] hover:scale-105 transition-all border-b-4 border-cyan-800 active:border-b-0 active:translate-y-1 flex items-center justify-center gap-2 shrink-0">
+                            <i class="fa-solid fa-layer-group"></i> إنشاء ملف PDF
+                        </button>
+                    </div>
+                </section>
+
+
+                <!-- أداة الأغلفة المتغيرة (A3 Generation) -->
+                <section id="variable-covers" class="animate-scale-in tab-content hidden flex-col h-full">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 shrink-0">
+                        <div class="flex items-center gap-3">
+                            <div class="w-12 h-12 bg-yellow-500/20 border-2 border-yellow-400 rounded-full flex items-center justify-center shadow-[0_0_15px_rgba(250,204,21,0.4)] shrink-0">
+                                <i class="fa-solid fa-book-open text-xl text-yellow-300"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-2xl md:text-3xl font-black text-white drop-shadow-md">دمج الأغلفة المتغيرة</h2>
+                                <p class="text-yellow-200 font-bold text-sm mt-1">تكوين غلاف كتاب مفتوح بدقة وتنسيق عالي.</p>
+                            </div>
+                        </div>
+                        <button onclick="switchTab('dashboard')" class="bg-white/10 hover:bg-white/20 border border-white/20 text-white px-5 py-2.5 rounded-xl font-bold shadow-md transition-all flex items-center justify-center gap-2 shrink-0">
+                            <i class="fa-solid fa-arrow-right"></i> العودة للرئيسية
+                        </button>
+                    </div>
+
+
+                    <!-- الحاوية المرنة (إعدادات ومعاينة) -->
+                    <div class="flex flex-col lg:flex-row gap-5 flex-1 min-h-0 items-stretch">
+                       
+                        <!-- الإعدادات (يمين) -->
+                        <div class="w-full lg:w-5/12 bg-white/5 backdrop-blur-md rounded-[2rem] border border-white/20 p-5 shadow-xl flex flex-col justify-center space-y-4">
+                           
+                            <div class="flex flex-col gap-3">
+                                <div class="flex flex-row items-center gap-3">
+                                    <label class="text-yellow-300 font-black text-sm md:text-base whitespace-nowrap min-w-[110px]">موقع الثابت:</label>
+                                    <select id="static-position" class="input-dark flex-1 p-2 rounded-xl text-sm font-bold h-12">
+                                        <option value="right">اليمين (أمامي)</option>
+                                        <option value="left">اليسار (خلفي)</option>
+                                    </select>
+                                </div>
+                               
+                                <div class="flex flex-row items-center gap-3">
+                                    <label class="text-yellow-300 font-black text-sm md:text-base whitespace-nowrap min-w-[110px]">صورة الثابت:</label>
+                                    <div class="relative glass-input rounded-xl p-2 flex-1 flex items-center justify-center text-center cursor-pointer group h-12 overflow-hidden">
+                                        <input type="file" id="static-cover-upload" accept="image/png, image/jpeg, image/jpg" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
+                                        <div class="w-full flex justify-center items-center gap-2 px-1">
+                                            <i class="fa-solid fa-file-image text-lg text-white/50 group-hover:text-yellow-300 transition-colors shrink-0"></i>
+                                            <span id="static-cover-text" class="text-xs font-bold text-white/80 truncate">صورة الغلاف الثابت</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+
+                            <hr class="border-white/10 my-1">
+
+
+                            <div class="flex flex-col gap-2">
+                                <label class="text-yellow-300 font-black text-sm md:text-base text-center">الأغلفة المتغيرة (عدة صور):</label>
+                                <div class="relative glass-input rounded-xl p-3 flex items-center justify-center text-center cursor-pointer group h-16 w-full">
+                                    <input type="file" id="variable-covers-upload" accept="image/png, image/jpeg, image/jpg" multiple class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
+                                    <div class="w-full flex justify-center items-center gap-2">
+                                        <i class="fa-solid fa-images text-2xl text-white/50 group-hover:text-yellow-300 transition-colors shrink-0"></i>
+                                        <span id="variable-covers-text" class="text-sm font-bold text-white/80 truncate">تحديد الأغلفة المتغيرة</span>
+                                    </div>
+                                </div>
+                            </div>
+
+
+                            <div class="flex-1"></div>
+
+
+                            <button onclick="generateVariableCovers()" class="w-full py-3 mt-2 bg-gradient-to-r from-yellow-500 to-orange-600 text-white rounded-xl font-black text-lg shadow-[0_5px_15px_rgba(234,179,8,0.4)] hover:scale-105 transition-all border-b-4 border-yellow-800 active:border-b-0 active:translate-y-1 flex items-center justify-center gap-2 shrink-0">
+                                <i class="fa-solid fa-object-group"></i> دمج وبناء الكتاب
+                            </button>
+                        </div>
+
+
+                        <!-- المعاينة (يسار) -->
+                        <div class="w-full lg:w-7/12 bg-black/30 backdrop-blur-xl border border-white/10 rounded-[2rem] p-5 shadow-2xl flex flex-col items-center justify-center">
+                            <h3 class="text-lg font-black text-white mb-3 drop-shadow-md text-center flex items-center gap-2 shrink-0">
+                                <i class="fa-solid fa-eye text-emerald-400"></i> معاينة الغلاف المفتوح
+                            </h3>
+                           
+                            <div class="relative w-full h-full min-h-[200px] max-h-[350px] bg-white/5 p-3 rounded-xl border border-white/10 flex flex-col items-center justify-center">
+                                <div class="flex w-full h-full book-spine bg-gray-200 rounded-lg shadow-2xl relative">
+                                    <div class="w-1/2 h-full bg-gray-100 flex flex-col justify-center items-center relative z-0 book-page-right overflow-hidden">
+                                        <img id="preview-right-img" src="" class="w-full h-full object-fill hidden absolute inset-0">
+                                        <div id="preview-right-placeholder" class="text-gray-400 flex flex-col items-center">
+                                            <i class="fa-regular fa-image text-3xl mb-1 opacity-50"></i>
+                                            <span class="font-bold text-xs">الأيمن</span>
+                                        </div>
+                                    </div>
+                                    <div class="w-1/2 h-full bg-gray-300 flex flex-col justify-center items-center relative z-0 book-page-left overflow-hidden">
+                                        <img id="preview-left-img" src="" class="w-full h-full object-fill hidden absolute inset-0">
+                                        <div id="preview-left-placeholder" class="text-gray-500 flex flex-col items-center">
+                                            <i class="fa-regular fa-image text-3xl mb-1 opacity-50"></i>
+                                            <span class="font-bold text-xs">الأيسر</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+
+                            <div class="flex w-full justify-between mt-3 px-1 shrink-0">
+                                <div class="w-1/2 text-center pr-1">
+                                    <span id="label-right" class="inline-block bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 px-2 py-1 rounded-md text-xs font-bold w-full truncate">أمامي (ثابت)</span>
+                                </div>
+                                <div class="w-1/2 text-center pl-1">
+                                    <span id="label-left" class="inline-block bg-rose-500/20 border border-rose-400/50 text-rose-200 px-2 py-1 rounded-md text-xs font-bold w-full truncate">خلفي (متغير)</span>
+                                </div>
+                            </div>
+                        </div>
+
+
+                    </div>
+                </section>
+
+
+            </div>
+        </main>
+    </div>
+
+
+    <!-- Mobile Menu Overlay -->
+    <div id="mobile-menu" class="fixed inset-0 bg-slate-900/95 backdrop-blur-xl z-50 hidden flex-col items-center justify-center space-y-6 text-white text-2xl font-black">
+        <button onclick="closeMobileMenu()" class="absolute top-8 right-8 text-white/50 hover:text-white transition-colors bg-white/10 p-3 rounded-full">
+            <i class="fa-solid fa-xmark text-3xl"></i>
+        </button>
+        <button onclick="switchTab('dashboard'); closeMobileMenu()" class="hover:text-emerald-400 transition-all p-4">الرئيسية 🏠</button>
+        <button onclick="switchTab('pdf-to-img'); closeMobileMenu()" class="hover:text-rose-400 transition-all p-4">استخراج صور PDF 🖼️</button>
+        <button onclick="switchTab('img-to-pdf'); closeMobileMenu()" class="hover:text-cyan-400 transition-all p-4">دمج في PDF 📄</button>
+        <button onclick="switchTab('variable-covers'); closeMobileMenu()" class="hover:text-yellow-400 transition-all p-4">الأغلفة المتغيرة 📖</button>
+    </div>
+
+
+    <script>
+        // --- Application State & UI Control ---
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => {
+                el.classList.add('hidden');
+                el.classList.remove('flex');
+            });
+            const selectedTab = document.getElementById(tabId);
+            if(selectedTab) {
+                selectedTab.classList.remove('hidden');
+                selectedTab.classList.add('flex');
+            }
+        }
+
+
+        const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+        if(mobileMenuBtn) {
+            mobileMenuBtn.addEventListener('click', () => {
+                const mobileMenu = document.getElementById('mobile-menu');
+                mobileMenu.classList.remove('hidden');
+                mobileMenu.classList.add('flex');
+                mobileMenu.style.animation = "scaleIn 0.3s ease-out forwards";
+            });
+        }
+       
+        function closeMobileMenu() {
+            const mobileMenu = document.getElementById('mobile-menu');
+            mobileMenu.classList.add('hidden');
+            mobileMenu.classList.remove('flex');
+        }
+
+
+        // Particle background generator
+        function generateParticles() {
+            const container = document.getElementById('particles-container');
+            const icons = ['fa-solid fa-print', 'fa-solid fa-file-pdf', 'fa-solid fa-file-image', 'fa-solid fa-layer-group', 'fa-solid fa-book'];
+            for (let i = 0; i < 12; i++) {
+                const el = document.createElement('i');
+                el.className = `${icons[Math.floor(Math.random() * icons.length)]} floating-icon`;
+                el.style.fontSize = `${Math.random() * 2 + 1}rem`;
+                el.style.left = `${Math.random() * 100}%`;
+                el.style.animationDuration = `${Math.random() * 15 + 15}s`;
+                el.style.animationDelay = `-${Math.random() * 10}s`;
+                container.appendChild(el);
+            }
+        }
+        window.onload = generateParticles;
+
+
+        // --- Utils: Loader & Notifications ---
+        function showLoader(text = "جاري المعالجة...") {
+            document.getElementById('loader-text').innerText = text;
+            const loader = document.getElementById('loader-overlay');
+            loader.classList.remove('hidden');
+            loader.classList.add('flex');
+        }
+
+
+        function hideLoader() {
+            const loader = document.getElementById('loader-overlay');
+            loader.classList.add('hidden');
+            loader.classList.remove('flex');
+        }
+
+
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast-notification');
+            const toastMsg = document.getElementById('toast-msg');
+            const icon = document.getElementById('toast-icon');
+           
+            toastMsg.innerText = msg;
+           
+            if(isError) {
+                toast.firstElementChild.classList.replace('bg-emerald-600/90', 'bg-rose-600/90');
+                toast.firstElementChild.classList.replace('border-emerald-400', 'border-rose-400');
+                icon.className = "fa-solid fa-circle-exclamation text-xl text-white";
+            } else {
+                toast.firstElementChild.classList.replace('bg-rose-600/90', 'bg-emerald-600/90');
+                toast.firstElementChild.classList.replace('border-rose-400', 'border-emerald-400');
+                icon.className = "fa-solid fa-check-circle text-xl text-white";
+            }
+
+
+            toast.classList.remove('opacity-0', '-translate-y-24');
+            toast.classList.add('opacity-100', 'translate-y-0');
+           
+            setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', '-translate-y-24');
+            }, 3500);
+        }
+
+
+        // Validate File Types utility
+        function isValidImageType(file) {
+            const validTypes = ['image/jpeg', 'image/jpg', 'image/png'];
+            return validTypes.includes(file.type);
+        }
+
+
+        // --- Live Preview Variables ---
+        let staticPreviewDataUrl = null;
+        let firstVarPreviewDataUrl = null;
+
+
+        // --- File Inputs Label Event Listeners ---
+        document.getElementById('pdf-upload').addEventListener('change', function() {
+            const txt = document.getElementById('pdf-upload-text');
+            if(this.files.length > 0) {
+                if(this.files[0].type !== 'application/pdf') {
+                    showToast("يرجى التأكد من رفع ملف PDF فقط", true);
+                    this.value = '';
+                    txt.innerText = 'اضغط هنا أو اسحب ملف PDF';
+                    return;
+                }
+                txt.innerText = `تم تحديد: ${this.files[0].name}`;
+            } else {
+                txt.innerText = 'اضغط هنا أو اسحب ملف PDF';
+            }
+        });
+       
+        document.getElementById('imgs-upload').addEventListener('change', function() {
+            const txt = document.getElementById('imgs-upload-text');
+            if(this.files.length > 0) {
+                const validFiles = Array.from(this.files).filter(isValidImageType);
+                if(validFiles.length === 0) {
+                    showToast("يرجى اختيار صور صالحة (JPG/PNG)", true);
+                    this.value = '';
+                    txt.innerText = 'اضغط لتحديد الصور المُراد دمجها';
+                    return;
+                }
+                txt.innerText = `تم تحديد ${validFiles.length} صورة جاهزة`;
+            } else {
+                txt.innerText = 'اضغط لتحديد الصور المُراد دمجها';
+            }
+        });
+
+
+        document.getElementById('static-cover-upload').addEventListener('change', function() {
+            const txt = document.getElementById('static-cover-text');
+            if(this.files.length > 0) {
+                if(!isValidImageType(this.files[0])) {
+                    showToast("يرجى اختيار صورة صالحة للغلاف (JPG/PNG)", true);
+                    this.value = '';
+                    return;
+                }
+                txt.innerText = 'تم الرفع ✅';
+                txt.classList.add('text-emerald-300');
+               
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    staticPreviewDataUrl = e.target.result;
+                    updateBookPreview();
+                }
+                reader.readAsDataURL(this.files[0]);
+            } else {
+                txt.innerText = 'صورة الغلاف الثابت';
+                txt.classList.remove('text-emerald-300');
+                staticPreviewDataUrl = null;
+                updateBookPreview();
+            }
+        });
+
+
+        document.getElementById('variable-covers-upload').addEventListener('change', function() {
+            const txt = document.getElementById('variable-covers-text');
+            if(this.files.length > 0) {
+                const validFiles = Array.from(this.files).filter(isValidImageType);
+                if(validFiles.length === 0) {
+                    showToast("يرجى اختيار صور صالحة للأغلفة المتغيرة", true);
+                    this.value = '';
+                    return;
+                }
+                txt.innerText = `جاهز (${validFiles.length} متغيرة)`;
+                txt.classList.add('text-emerald-300');
+               
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    firstVarPreviewDataUrl = e.target.result;
+                    updateBookPreview();
+                }
+                reader.readAsDataURL(validFiles[0]);
+            } else {
+                txt.innerText = 'تحديد الأغلفة المتغيرة';
+                txt.classList.remove('text-emerald-300');
+                firstVarPreviewDataUrl = null;
+                updateBookPreview();
+            }
+        });
+
+
+        document.getElementById('static-position').addEventListener('change', updateBookPreview);
+
+
+        // --- Core Preview Logic ---
+        function updateBookPreview() {
+            const pos = document.getElementById('static-position').value;
+            const rightImg = document.getElementById('preview-right-img');
+            const leftImg = document.getElementById('preview-left-img');
+            const rightPlaceholder = document.getElementById('preview-right-placeholder');
+            const leftPlaceholder = document.getElementById('preview-left-placeholder');
+            const labelRight = document.getElementById('label-right');
+            const labelLeft = document.getElementById('label-left');
+
+
+            let rightData = null, leftData = null;
+
+
+            if (pos === 'right') {
+                rightData = staticPreviewDataUrl;
+                leftData = firstVarPreviewDataUrl;
+                labelRight.innerText = "أمامي (ثابت)";
+                labelLeft.innerText = "خلفي (عينة متغيرة)";
+            } else {
+                leftData = staticPreviewDataUrl;
+                rightData = firstVarPreviewDataUrl;
+                labelLeft.innerText = "خلفي (ثابت)";
+                labelRight.innerText = "أمامي (عينة متغيرة)";
+            }
+
+
+            if (rightData) {
+                rightImg.src = rightData; rightImg.classList.remove('hidden'); rightPlaceholder.classList.add('hidden');
+            } else {
+                rightImg.src = ""; rightImg.classList.add('hidden'); rightPlaceholder.classList.remove('hidden');
+            }
+
+
+            if (leftData) {
+                leftImg.src = leftData; leftImg.classList.remove('hidden'); leftPlaceholder.classList.add('hidden');
+            } else {
+                leftImg.src = ""; leftImg.classList.add('hidden'); leftPlaceholder.classList.remove('hidden');
+            }
+        }
+
+
+        // --- Tool 1: PDF to Images Logic ---
+        async function convertPdfToImages() {
+            const fileInput = document.getElementById('pdf-upload');
+            if (fileInput.files.length === 0) {
+                showToast("يرجى اختيار ملف PDF أولاً لضمان إتمام العملية", true);
+                return;
+            }
+
+
+            const file = fileInput.files[0];
+            if (file.type !== 'application/pdf') {
+                showToast("الملف المرفوع ليس بصيغة PDF", true);
+                return;
+            }
+
+
+            showLoader("جاري استخراج الصور من الـ PDF...");
+           
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                const zip = new JSZip();
+               
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    const page = await pdf.getPage(i);
+                    const viewport = page.getViewport({ scale: 3.0 });
+                   
+                    const canvas = document.createElement('canvas');
+                    const context = canvas.getContext('2d');
+                    canvas.height = viewport.height;
+                    canvas.width = viewport.width;
+
+
+                    await page.render({ canvasContext: context, viewport: viewport }).promise;
+                   
+                    const imgData = canvas.toDataURL('image/jpeg', 0.95);
+                    const base64Data = imgData.split(',')[1];
+                    const fileName = `page_${String(i).padStart(3, '0')}.jpg`;
+                    zip.file(fileName, base64Data, { base64: true });
+                   
+                    // تحرير الذاكرة لمنع البطء
+                    canvas.width = 0; canvas.height = 0;
+                   
+                    document.getElementById('loader-text').innerText = `تمت معالجة صفحة ${i} من ${pdf.numPages}...`;
+                }
+
+
+                document.getElementById('loader-text').innerText = "جاري تجميع الملف وضغطه، يرجى الانتظار...";
+                const content = await zip.generateAsync({ type: 'blob' });
+                saveAs(content, `${file.name.replace('.pdf', '')}_images.zip`);
+               
+                hideLoader();
+                showToast("تم تحويل وتحميل الصور بنجاح!");
+            } catch (error) {
+                console.error("PDF Processing Error:", error);
+                hideLoader();
+                showToast("حدث خطأ أثناء المعالجة. تأكد من أن الملف سليم وغير محمي بكلمة مرور.", true);
+            }
+        }
+
+
+        // --- Tool 2: Images to PDF Logic ---
+        async function convertImagesToPdf() {
+            const fileInput = document.getElementById('imgs-upload');
+            if (fileInput.files.length === 0) {
+                showToast("يرجى تحديد الصور أولاً قبل البدء", true);
+                return;
+            }
+
+
+            const files = Array.from(fileInput.files).filter(isValidImageType);
+            if(files.length === 0) {
+                showToast("لم يتم العثور على صور صالحة (فقط JPG/PNG)", true);
+                return;
+            }
+
+
+            showLoader("جاري إنشاء وتجميع ملف الـ PDF...");
+           
+            try {
+                const pdfDoc = await PDFLib.PDFDocument.create();
+
+
+                for (let i = 0; i < files.length; i++) {
+                    const file = files[i];
+                    const arrayBuffer = await file.arrayBuffer();
+                    let image;
+
+
+                    document.getElementById('loader-text').innerText = `جاري دمج الصورة ${i+1} من ${files.length}...`;
+
+
+                    try {
+                        if (file.type === 'image/jpeg' || file.type === 'image/jpg') {
+                            image = await pdfDoc.embedJpg(arrayBuffer);
+                        } else if (file.type === 'image/png') {
+                            image = await pdfDoc.embedPng(arrayBuffer);
+                        }
+                    } catch (imgError) {
+                        console.warn(`تخطي الصورة التالفة: ${file.name}`);
+                        continue; // استمرار إذا كانت الصورة تالفة جزئياً
+                    }
+
+
+                    const dims = image.scale(1);
+                    const page = pdfDoc.addPage([dims.width, dims.height]);
+                   
+                    page.drawImage(image, { x: 0, y: 0, width: dims.width, height: dims.height });
+                }
+
+
+                document.getElementById('loader-text').innerText = "جاري حفظ وتجهيز الملف النهائي للتحميل...";
+                const pdfBytes = await pdfDoc.save();
+                const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+                saveAs(blob, "Enjaz_Merged_Images.pdf");
+
+
+                hideLoader();
+                showToast("تم إنشاء ملف PDF بنجاح!");
+            } catch (error) {
+                console.error("Images to PDF Error:", error);
+                hideLoader();
+                showToast("حدث خطأ غير متوقع. يرجى مراجعة الصور المرفوعة.", true);
+            }
+        }
+
+
+        // --- Tool 3: Variable Covers Generation Logic ---
+        async function generateVariableCovers() {
+            const staticPos = document.getElementById('static-position').value;
+            const staticInput = document.getElementById('static-cover-upload');
+            const variableInput = document.getElementById('variable-covers-upload');
+
+
+            if (staticInput.files.length === 0 || !isValidImageType(staticInput.files[0])) {
+                showToast("يرجى إرفاق الغلاف الثابت بصيغة صحيحة (JPG/PNG) أولاً", true);
+                return;
+            }
+           
+            const varFiles = Array.from(variableInput.files).filter(isValidImageType);
+            if (varFiles.length === 0) {
+                showToast("يرجى إرفاق أغلفة متغيرة صالحة (JPG/PNG)", true);
+                return;
+            }
+
+
+            showLoader("جاري دمج وتجميع الأغلفة...");
+
+
+            try {
+                const pdfDoc = await PDFLib.PDFDocument.create();
+                const staticFile = staticInput.files[0];
+                const staticBytes = await staticFile.arrayBuffer();
+               
+                let staticImage;
+                if (staticFile.type === 'image/jpeg' || staticFile.type === 'image/jpg') {
+                    staticImage = await pdfDoc.embedJpg(staticBytes);
+                } else if (staticFile.type === 'image/png') {
+                    staticImage = await pdfDoc.embedPng(staticBytes);
+                }
+
+
+                // الاعتماد على أبعاد الغلاف الثابت كمرجع
+                const staticDims = staticImage.scale(1);
+                const singleWidth = staticDims.width;
+                const singleHeight = staticDims.height;
+                const doubleWidth = singleWidth * 2;
+
+
+                for (let i = 0; i < varFiles.length; i++) {
+                    document.getElementById('loader-text').innerText = `جاري دمج الغلاف ${i+1} من ${varFiles.length}...`;
+                    const vFile = varFiles[i];
+                    const vBytes = await vFile.arrayBuffer();
+                   
+                    let vImage;
+                    try {
+                        if (vFile.type === 'image/jpeg' || vFile.type === 'image/jpg') {
+                            vImage = await pdfDoc.embedJpg(vBytes);
+                        } else if (vFile.type === 'image/png') {
+                            vImage = await pdfDoc.embedPng(vBytes);
+                        }
+                    } catch (e) {
+                        console.warn(`تخطي الغلاف المتغير: ${vFile.name}`);
+                        continue; // استمرار إذا كانت الصورة غير قابلة للقراءة
+                    }
+
+
+                    const page = pdfDoc.addPage([doubleWidth, singleHeight]);
+
+
+                    if (staticPos === 'right') {
+                        page.drawImage(staticImage, { x: singleWidth, y: 0, width: singleWidth, height: singleHeight });
+                        page.drawImage(vImage, { x: 0, y: 0, width: singleWidth, height: singleHeight });
+                    } else {
+                        page.drawImage(staticImage, { x: 0, y: 0, width: singleWidth, height: singleHeight });
+                        page.drawImage(vImage, { x: singleWidth, y: 0, width: singleWidth, height: singleHeight });
+                    }
+                }
+
+
+                document.getElementById('loader-text').innerText = "جاري الحفظ النهائي...";
+                const pdfBytes = await pdfDoc.save();
+                const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+                saveAs(blob, "Enjaz_Variable_Covers.pdf");
+
+
+                hideLoader();
+                showToast("تم دمج الأغلفة وتجهيز الكتاب بنجاح!");
+            } catch (error) {
+                console.error("Variable Covers Error:", error);
+                hideLoader();
+                showToast("حدث خطأ أثناء الدمج. يرجى التأكد من سلامة الملفات المرفوعة.", true);
+            }
+        }
+    </script>
+</body>
+</html>
+
